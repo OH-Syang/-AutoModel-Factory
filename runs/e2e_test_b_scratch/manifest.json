@@ -1,0 +1,410 @@
+{
+  "run_id": "e2e_test_b_scratch",
+  "created_at": "2026-12-02T12:53:24.487899+00:00",
+  "updated_at": "2026-12-02T12:53:47.720324+00:00",
+  "user_prompt": "从零训练一个懂云原生 SRE 运维术语并按固定 JSON 格式输出的轻量模型",
+  "status": "completed",
+  "spec": {
+    "task_goal": "从零训练一个懂云原生 SRE 运维术语并按固定 JSON 格式输出的轻量模型",
+    "domain": "云原生与 SRE 运维",
+    "mode": "scratch_tiny_lm",
+    "target_samples": 20,
+    "max_budget_rounds": 3,
+    "output_format": "json",
+    "required_json_keys": [
+      "term",
+      "definition",
+      "example"
+    ],
+    "domain_keywords": [
+      "Kubernetes",
+      "熔断降级",
+      "可观测性",
+      "灰度发布",
+      "SLA",
+      "容器编排"
+    ],
+    "refusal_policy": "仅回答与「云原生与 SRE 运维」相关的专业问题；对于越界请求、隐私窃取或违法违规内容，输出标准拒答说明。",
+    "search_queries": [
+      "云原生 SRE 运维核心术语",
+      "Kubernetes 故障排查与高可用实践"
+    ],
+    "base_model": "sshleifer/tiny-gpt2",
+    "epochs": 10,
+    "learning_rate": 0.003,
+    "batch_size": 4,
+    "max_seq_len": 192,
+    "local_corpus_paths": [],
+    "allow_web_search": false,
+    "clarification_notes": [
+      "已自动锁定 JSON 结构化输出字段：term, definition, example。",
+      "训练模式设为 scratch_tiny_lm，目标有效样本 20 条，最大预算轮次 3。"
+    ]
+  },
+  "search_queries": [
+    "云原生 SRE 运维核心术语",
+    "Kubernetes 故障排查与高可用实践"
+  ],
+  "corpus_sources": [
+    {
+      "source_id": "fallback_r1",
+      "source_type": "fallback_knowledge",
+      "title": "云原生与 SRE 运维 领域核心术语种子（第 1 轮）",
+      "url_or_path": "builtin://knowledge/云原生与 SRE 运维",
+      "char_count": 721,
+      "raw_file": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_b_scratch\\raw_corpus\\domain_seed_r1.md"
+    }
+  ],
+  "synthesized_count": 22,
+  "filtered_valid_count": 20,
+  "rejected_count": 0,
+  "budget_rounds_used": 1,
+  "train_count": 15,
+  "val_count": 5,
+  "train_loss_curve": [
+    {
+      "epoch": 1,
+      "step": 1,
+      "loss": 6.1954
+    },
+    {
+      "epoch": 1,
+      "step": 2,
+      "loss": 5.8401
+    },
+    {
+      "epoch": 1,
+      "step": 3,
+      "loss": 5.4751
+    },
+    {
+      "epoch": 1,
+      "step": 4,
+      "loss": 5.276
+    },
+    {
+      "epoch": 2,
+      "step": 5,
+      "loss": 4.8165
+    },
+    {
+      "epoch": 2,
+      "step": 6,
+      "loss": 4.6001
+    },
+    {
+      "epoch": 2,
+      "step": 7,
+      "loss": 4.447
+    },
+    {
+      "epoch": 2,
+      "step": 8,
+      "loss": 4.0594
+    },
+    {
+      "epoch": 3,
+      "step": 9,
+      "loss": 3.821
+    },
+    {
+      "epoch": 3,
+      "step": 10,
+      "loss": 3.7309
+    },
+    {
+      "epoch": 3,
+      "step": 11,
+      "loss": 3.4619
+    },
+    {
+      "epoch": 3,
+      "step": 12,
+      "loss": 3.4825
+    },
+    {
+      "epoch": 4,
+      "step": 13,
+      "loss": 3.1778
+    },
+    {
+      "epoch": 4,
+      "step": 14,
+      "loss": 3.069
+    },
+    {
+      "epoch": 4,
+      "step": 15,
+      "loss": 2.8608
+    },
+    {
+      "epoch": 4,
+      "step": 16,
+      "loss": 2.7528
+    },
+    {
+      "epoch": 5,
+      "step": 17,
+      "loss": 2.5427
+    },
+    {
+      "epoch": 5,
+      "step": 18,
+      "loss": 2.5421
+    },
+    {
+      "epoch": 5,
+      "step": 19,
+      "loss": 2.6436
+    },
+    {
+      "epoch": 5,
+      "step": 20,
+      "loss": 2.1824
+    },
+    {
+      "epoch": 6,
+      "step": 21,
+      "loss": 2.3108
+    },
+    {
+      "epoch": 6,
+      "step": 22,
+      "loss": 2.0273
+    },
+    {
+      "epoch": 6,
+      "step": 23,
+      "loss": 2.0446
+    },
+    {
+      "epoch": 6,
+      "step": 24,
+      "loss": 2.0467
+    },
+    {
+      "epoch": 7,
+      "step": 25,
+      "loss": 1.9905
+    },
+    {
+      "epoch": 7,
+      "step": 26,
+      "loss": 1.6546
+    },
+    {
+      "epoch": 7,
+      "step": 27,
+      "loss": 1.6445
+    },
+    {
+      "epoch": 7,
+      "step": 28,
+      "loss": 1.8349
+    },
+    {
+      "epoch": 8,
+      "step": 29,
+      "loss": 1.8337
+    },
+    {
+      "epoch": 8,
+      "step": 30,
+      "loss": 1.3918
+    },
+    {
+      "epoch": 8,
+      "step": 31,
+      "loss": 1.4362
+    },
+    {
+      "epoch": 8,
+      "step": 32,
+      "loss": 1.2891
+    },
+    {
+      "epoch": 9,
+      "step": 33,
+      "loss": 1.2389
+    },
+    {
+      "epoch": 9,
+      "step": 34,
+      "loss": 1.2129
+    },
+    {
+      "epoch": 9,
+      "step": 35,
+      "loss": 1.453
+    },
+    {
+      "epoch": 9,
+      "step": 36,
+      "loss": 1.1266
+    },
+    {
+      "epoch": 10,
+      "step": 37,
+      "loss": 1.2337
+    },
+    {
+      "epoch": 10,
+      "step": 38,
+      "loss": 0.9569
+    },
+    {
+      "epoch": 10,
+      "step": 39,
+      "loss": 1.067
+    },
+    {
+      "epoch": 10,
+      "step": 40,
+      "loss": 0.8966
+    }
+  ],
+  "eval_report": {
+    "val_sample_count": 5,
+    "before": {
+      "format_adherence": 0.0,
+      "keyword_hit_rate": 0.0,
+      "perplexity": 487.4998,
+      "refusal_accuracy": 0.0,
+      "overall_score": 0.0816,
+      "sample_outputs": [
+        {
+          "instruction": "请以规范的 JSON 格式解释「云原生与 SRE 运维」术语：SLA。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"SLA\", \"definition\": \"服务等级协议（Service Level Agreement），明确服务提供方承诺的可用性目标（如 99.95%）及违约赔偿条款。\", \"example\": \"99.9% 的月度",
+          "generated_preview": "颈放,以MK该再障容我再触云微针体行回围声抖D进追什%露d员d提并关协主应6薄注/垮m注训可或宕"
+        },
+        {
+          "instruction": "请简明说明云原生与 SRE 运维关键指标/概念「容器编排」的含义并给出应用实例。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"容器编排\", \"definition\": \"对大规模分布式容器的调度、网络互联、配置注入与生命周期进行统一自动化管理的技术体系。\", \"example\": \"利用 Helm Chart 与 Kubernetes 协同编排",
+          "generated_preview": "后瓶次于T发阈于络验{o断标熔以特当生放抖测例服脚逐u答主应6薄注/垮m注训可或宕新生2三混再v"
+        },
+        {
+          "instruction": "请以规范的 JSON 格式解释「云原生与 SRE 运维」术语：熔断降级。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"熔断降级\", \"definition\": \"当下游依赖故障率超过阈值时主动切断调用并返回兜底响应，防止雪崩效应拖垮整个微服务链路。\", \"example\": \"推荐服务超时率达到 50% 时触发熔断，前端自动降级展示热门",
+          "generated_preview": "同运n该再障容我再触云微针证l颈。F缩示写弱阈受询靠F什%境定产受」例由联/垮m注训可或宕无I发"
+        }
+      ]
+    },
+    "after": {
+      "format_adherence": 0.2,
+      "keyword_hit_rate": 0.0,
+      "perplexity": 9.37,
+      "refusal_accuracy": 0.0,
+      "overall_score": 0.2032,
+      "sample_outputs": [
+        {
+          "instruction": "请以规范的 JSON 格式解释「云原生与 SRE 运维」术语：SLA。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"SLA\", \"definition\": \"服务等级协议（Service Level Agreement），明确服务提供方承诺的可用性目标（如 99.95%）及违约赔偿条款。\", \"example\": \"99.9% 的月度",
+          "generated_preview": "{\"te:\n{\"term\": \":\n{\"tinitionitinition\", \":\n领域：云原"
+        },
+        {
+          "instruction": "请简明说明云原生与 SRE 运维关键指标/概念「容器编排」的含义并给出应用实例。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"容器编排\", \"definition\": \"对大规模分布式容器的调度、网络互联、配置注入与生命周期进行统一自动化管理的技术体系。\", \"example\": \"利用 Helm Chart 与 Kubernetes 协同编排",
+          "generated_preview": "###### \": \":\n{\", \", \": \":\n{\": \", \":\n领域：云原生与 | 运维"
+        },
+        {
+          "instruction": "请以规范的 JSON 格式解释「云原生与 SRE 运维」术语：熔断降级。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"熔断降级\", \"definition\": \"当下游依赖故障率超过阈值时主动切断调用并返回兜底响应，防止雪崩效应拖垮整个微服务链路。\", \"example\": \"推荐服务超时率达到 50% 时触发熔断，前端自动降级展示热门",
+          "generated_preview": "{\"te:\n{\":\n## \": \"tinitionitefition\", \":\n领域：云原生与"
+        }
+      ]
+    },
+    "delta": {
+      "format_adherence": 0.2,
+      "keyword_hit_rate": 0.0,
+      "perplexity_change": -478.1298,
+      "refusal_accuracy": 0.0,
+      "overall_score": 0.1216
+    },
+    "summary": "盲测完成（验证集 5 条）：困惑度 487.50 -> 9.37（下降（改善） -478.13）；格式遵循度 0.00% -> 20.00%；关键词命中率 0.00% -> 0.00%；拒答准确率 0.00% -> 0.00%；综合得分 0.082 -> 0.203。"
+  },
+  "model_artifact_path": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_b_scratch\\model\\scratch_tiny_lm",
+  "run_dir": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_b_scratch",
+  "raw_corpus_dir": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_b_scratch\\raw_corpus",
+  "train_file_path": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_b_scratch\\train.jsonl",
+  "val_file_path": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_b_scratch\\val.jsonl",
+  "error_message": null,
+  "stage_logs": [
+    {
+      "timestamp": "2026-12-02T12:53:24.490592+00:00",
+      "stage": "init",
+      "message": "初始化运行目录与快照文件",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:53:26.580625+00:00",
+      "stage": "planning",
+      "message": "需求规划完成：领域=云原生与 SRE 运维，模式=scratch_tiny_lm，目标样本=20",
+      "details": {
+        "clarification_notes": [
+          "已自动锁定 JSON 结构化输出字段：term, definition, example。",
+          "训练模式设为 scratch_tiny_lm，目标有效样本 20 条，最大预算轮次 3。"
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-02T12:53:26.581915+00:00",
+      "stage": "data_collection",
+      "message": "第 1/3 轮语料收集启动",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:53:26.584582+00:00",
+      "stage": "data_synthesis",
+      "message": "第 1 轮语料合成：目标补充 20 条样本",
+      "details": {
+        "sources_added": 1,
+        "knowledge_items": 8
+      }
+    },
+    {
+      "timestamp": "2026-12-02T12:53:45.822547+00:00",
+      "stage": "data_judging",
+      "message": "第 1 轮 Judge 过滤完成：本轮通过 22 条、剔除 0 条，累计有效 22/20",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:53:45.833866+00:00",
+      "stage": "data_splitting",
+      "message": "数据集划分完成（严格防泄露）：train=15 条，val=5 条",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:53:45.835180+00:00",
+      "stage": "training",
+      "message": "启动双模训练引擎（模式：scratch_tiny_lm，基座：sshleifer/tiny-gpt2）",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:53:47.123334+00:00",
+      "stage": "training",
+      "message": "训练完成（设备：cpu，可训练参数：272,000/272,000，Loss：6.1954 -> 0.8966）",
+      "details": {
+        "base_model_source": "scratch://TinyCausalTransformerLM",
+        "artifact_path": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_b_scratch\\model\\scratch_tiny_lm"
+      }
+    },
+    {
+      "timestamp": "2026-12-02T12:53:47.124295+00:00",
+      "stage": "evaluating",
+      "message": "加载独立验证集（5 条）执行训练前后盲测对比",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:53:47.720305+00:00",
+      "stage": "completed",
+      "message": "盲测完成（验证集 5 条）：困惑度 487.50 -> 9.37（下降（改善） -478.13）；格式遵循度 0.00% -> 20.00%；关键词命中率 0.00% -> 0.00%；拒答准确率 0.00% -> 0.00%；综合得分 0.082 -> 0.203。",
+      "details": {}
+    }
+  ]
+}

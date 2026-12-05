@@ -1,0 +1,8 @@
+{
+  "mode": "scratch_tiny_lm",
+  "vocab_size": 412,
+  "epochs_run": 10,
+  "trainable_params": 272000,
+  "total_params": 272000,
+  "device": "cpu"
+}

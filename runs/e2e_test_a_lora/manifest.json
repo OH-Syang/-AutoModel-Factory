@@ -1,0 +1,296 @@
+{
+  "run_id": "e2e_test_a_lora",
+  "created_at": "2026-12-02T12:51:27.986887+00:00",
+  "updated_at": "2026-12-02T12:53:24.453999+00:00",
+  "user_prompt": "帮我训一个懂金融量化风控术语、严格 JSON 格式输出的助手",
+  "status": "completed",
+  "spec": {
+    "task_goal": "帮我训一个懂金融量化风控术语、严格 JSON 格式输出的助手",
+    "domain": "金融与量化风控",
+    "mode": "finetune_lora",
+    "target_samples": 20,
+    "max_budget_rounds": 3,
+    "output_format": "json",
+    "required_json_keys": [
+      "term",
+      "definition",
+      "example"
+    ],
+    "domain_keywords": [
+      "夏普比率",
+      "最大回撤",
+      "VaR",
+      "流动性风险",
+      "量化对冲",
+      "资产配置"
+    ],
+    "refusal_policy": "仅回答与「金融与量化风控」相关的专业问题；对于越界请求、隐私窃取或违法违规内容，输出标准拒答说明。",
+    "search_queries": [
+      "金融风险管理核心术语解释",
+      "量化投资常用指标定义与案例"
+    ],
+    "base_model": "sshleifer/tiny-gpt2",
+    "epochs": 3,
+    "learning_rate": 0.0005,
+    "batch_size": 4,
+    "max_seq_len": 192,
+    "local_corpus_paths": [
+      "C:\\Users\\sqy20\\AppData\\Local\\Temp\\pytest-of-sqy20\\pytest-0\\test_e2e_pipeline_a_finetune_l0\\finance_notes.md"
+    ],
+    "allow_web_search": true,
+    "clarification_notes": [
+      "已自动锁定 JSON 结构化输出字段：term, definition, example。",
+      "训练模式设为 finetune_lora，目标有效样本 20 条，最大预算轮次 3。"
+    ]
+  },
+  "search_queries": [
+    "金融风险管理核心术语解释",
+    "量化投资常用指标定义与案例"
+  ],
+  "corpus_sources": [
+    {
+      "source_id": "local_1",
+      "source_type": "local",
+      "title": "finance_notes.md",
+      "url_or_path": "C:\\Users\\sqy20\\AppData\\Local\\Temp\\pytest-of-sqy20\\pytest-0\\test_e2e_pipeline_a_finetune_l0\\finance_notes.md",
+      "char_count": 53,
+      "raw_file": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_a_lora\\raw_corpus\\local_1_finance_notes.md"
+    },
+    {
+      "source_id": "web_q1_r1",
+      "source_type": "web",
+      "title": "金融风险管理名词解释 - 百度文库",
+      "url_or_path": "https://wenku.baidu.com/view/5daa7441ee630b1c59eef8c75fbfc77da26997ff.html",
+      "char_count": 107,
+      "raw_file": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_a_lora\\raw_corpus\\web_q1_r1.md"
+    },
+    {
+      "source_id": "web_q1_r2",
+      "source_type": "web",
+      "title": "金融风险管理（管理金融风险的系统性工作方法）_百度百科",
+      "url_or_path": "https://baike.baidu.com/item/金融风险管理/51465004",
+      "char_count": 87,
+      "raw_file": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_a_lora\\raw_corpus\\web_q1_r2.md"
+    },
+    {
+      "source_id": "fallback_r1",
+      "source_type": "fallback_knowledge",
+      "title": "金融与量化风控 领域核心术语种子（第 1 轮）",
+      "url_or_path": "builtin://knowledge/金融与量化风控",
+      "char_count": 682,
+      "raw_file": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_a_lora\\raw_corpus\\domain_seed_r1.md"
+    }
+  ],
+  "synthesized_count": 22,
+  "filtered_valid_count": 20,
+  "rejected_count": 0,
+  "budget_rounds_used": 1,
+  "train_count": 15,
+  "val_count": 5,
+  "train_loss_curve": [
+    {
+      "epoch": 1,
+      "step": 1,
+      "loss": 10.8228
+    },
+    {
+      "epoch": 1,
+      "step": 2,
+      "loss": 10.8239
+    },
+    {
+      "epoch": 1,
+      "step": 3,
+      "loss": 10.8247
+    },
+    {
+      "epoch": 1,
+      "step": 4,
+      "loss": 10.8258
+    },
+    {
+      "epoch": 2,
+      "step": 5,
+      "loss": 10.8235
+    },
+    {
+      "epoch": 2,
+      "step": 6,
+      "loss": 10.8229
+    },
+    {
+      "epoch": 2,
+      "step": 7,
+      "loss": 10.8247
+    },
+    {
+      "epoch": 2,
+      "step": 8,
+      "loss": 10.8249
+    },
+    {
+      "epoch": 3,
+      "step": 9,
+      "loss": 10.8239
+    },
+    {
+      "epoch": 3,
+      "step": 10,
+      "loss": 10.8235
+    },
+    {
+      "epoch": 3,
+      "step": 11,
+      "loss": 10.8244
+    },
+    {
+      "epoch": 3,
+      "step": 12,
+      "loss": 10.8242
+    }
+  ],
+  "eval_report": {
+    "val_sample_count": 5,
+    "before": {
+      "format_adherence": 0.0,
+      "keyword_hit_rate": 0.0,
+      "perplexity": 50263.571,
+      "refusal_accuracy": 0.0,
+      "overall_score": 0.0542,
+      "sample_outputs": [
+        {
+          "instruction": "请以规范的 JSON 格式解释「金融与量化风控」术语：最大回撤。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"最大回撤\", \"definition\": \"在选定统计周期内，投资组合净值从历史最高点回落到后续最低点的最大跌幅，用于刻画极端下行风险。\", \"example\": \"策略净值从 1.40 跌至 1.19 后反弹，期间最大",
+          "generated_preview": "factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors "
+        },
+        {
+          "instruction": "请简明说明金融与量化风控关键指标/概念「金融风险管理（管理金融风险的系统要点1」的含义并给出应用实例。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"金融风险管理（管理金融风险的系统要点1\", \"definition\": \"金融风险管理是组织通过专门工具与策略，系统性地识别、评估、监测和控制金融风险的工作方法。 其核心目标是平衡风险与收益，主要涵盖市场风险、信用风险、",
+          "generated_preview": "stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs"
+        },
+        {
+          "instruction": "请以规范的 JSON 格式解释「金融与量化风控」术语：信息比率。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"信息比率\", \"definition\": \"衡量主动投资经理相对于基准指数的超额收益稳定性，等于主动超额收益除以跟踪误差。\", \"example\": \"基金年化跑赢基准 6%，跟踪误差为 4%，则信息比率为 1.5。\"}",
+          "generated_preview": "factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors "
+        }
+      ]
+    },
+    "after": {
+      "format_adherence": 0.0,
+      "keyword_hit_rate": 0.0,
+      "perplexity": 50263.8586,
+      "refusal_accuracy": 0.0,
+      "overall_score": 0.0542,
+      "sample_outputs": [
+        {
+          "instruction": "请以规范的 JSON 格式解释「金融与量化风控」术语：最大回撤。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"最大回撤\", \"definition\": \"在选定统计周期内，投资组合净值从历史最高点回落到后续最低点的最大跌幅，用于刻画极端下行风险。\", \"example\": \"策略净值从 1.40 跌至 1.19 后反弹，期间最大",
+          "generated_preview": "factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors "
+        },
+        {
+          "instruction": "请简明说明金融与量化风控关键指标/概念「金融风险管理（管理金融风险的系统要点1」的含义并给出应用实例。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"金融风险管理（管理金融风险的系统要点1\", \"definition\": \"金融风险管理是组织通过专门工具与策略，系统性地识别、评估、监测和控制金融风险的工作方法。 其核心目标是平衡风险与收益，主要涵盖市场风险、信用风险、",
+          "generated_preview": "stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs stairs"
+        },
+        {
+          "instruction": "请以规范的 JSON 格式解释「金融与量化风控」术语：信息比率。",
+          "sample_type": "in_domain",
+          "expected_preview": "{\"term\": \"信息比率\", \"definition\": \"衡量主动投资经理相对于基准指数的超额收益稳定性，等于主动超额收益除以跟踪误差。\", \"example\": \"基金年化跑赢基准 6%，跟踪误差为 4%，则信息比率为 1.5。\"}",
+          "generated_preview": "factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors factors "
+        }
+      ]
+    },
+    "delta": {
+      "format_adherence": 0.0,
+      "keyword_hit_rate": 0.0,
+      "perplexity_change": 0.2876,
+      "refusal_accuracy": 0.0,
+      "overall_score": 0.0
+    },
+    "summary": "盲测完成（验证集 5 条）：困惑度 50263.57 -> 50263.86（变化 +0.29）；格式遵循度 0.00% -> 0.00%；关键词命中率 0.00% -> 0.00%；拒答准确率 0.00% -> 0.00%；综合得分 0.054 -> 0.054。"
+  },
+  "model_artifact_path": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_a_lora\\model\\lora_adapter",
+  "run_dir": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_a_lora",
+  "raw_corpus_dir": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_a_lora\\raw_corpus",
+  "train_file_path": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_a_lora\\train.jsonl",
+  "val_file_path": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_a_lora\\val.jsonl",
+  "error_message": null,
+  "stage_logs": [
+    {
+      "timestamp": "2026-12-02T12:51:27.991948+00:00",
+      "stage": "init",
+      "message": "初始化运行目录与快照文件",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:51:31.676126+00:00",
+      "stage": "planning",
+      "message": "需求规划完成：领域=金融与量化风控，模式=finetune_lora，目标样本=20",
+      "details": {
+        "clarification_notes": [
+          "已自动锁定 JSON 结构化输出字段：term, definition, example。",
+          "训练模式设为 finetune_lora，目标有效样本 20 条，最大预算轮次 3。"
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-12-02T12:51:31.677972+00:00",
+      "stage": "data_collection",
+      "message": "第 1/3 轮语料收集启动",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:52:02.280114+00:00",
+      "stage": "data_synthesis",
+      "message": "第 1 轮语料合成：目标补充 20 条样本",
+      "details": {
+        "sources_added": 4,
+        "knowledge_items": 11
+      }
+    },
+    {
+      "timestamp": "2026-12-02T12:52:18.480834+00:00",
+      "stage": "data_judging",
+      "message": "第 1 轮 Judge 过滤完成：本轮通过 22 条、剔除 0 条，累计有效 22/20",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:52:18.485691+00:00",
+      "stage": "data_splitting",
+      "message": "数据集划分完成（严格防泄露）：train=15 条，val=5 条",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:52:18.486586+00:00",
+      "stage": "training",
+      "message": "启动双模训练引擎（模式：finetune_lora，基座：sshleifer/tiny-gpt2）",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:53:23.415781+00:00",
+      "stage": "training",
+      "message": "训练完成（设备：cpu，可训练参数：128/102,842，Loss：10.8228 -> 10.8242）",
+      "details": {
+        "base_model_source": "huggingface://sshleifer/tiny-gpt2",
+        "artifact_path": "D:\\存放桌面\\MyAgent\\Ant-program\\runs\\e2e_test_a_lora\\model\\lora_adapter"
+      }
+    },
+    {
+      "timestamp": "2026-12-02T12:53:23.416834+00:00",
+      "stage": "evaluating",
+      "message": "加载独立验证集（5 条）执行训练前后盲测对比",
+      "details": {}
+    },
+    {
+      "timestamp": "2026-12-02T12:53:24.453980+00:00",
+      "stage": "completed",
+      "message": "盲测完成（验证集 5 条）：困惑度 50263.57 -> 50263.86（变化 +0.29）；格式遵循度 0.00% -> 0.00%；关键词命中率 0.00% -> 0.00%；拒答准确率 0.00% -> 0.00%；综合得分 0.054 -> 0.054。",
+      "details": {}
+    }
+  ]
+}

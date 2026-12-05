@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoModel-Factory</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <!-- 极简浅灰侧边栏 -->
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <a class="brand" href="#new" id="brandHomeLink">AutoModel</a>
+        <button class="text-action" id="btnNewRunView" type="button">新建</button>
+      </div>
+
+      <div class="sidebar-subhead">
+        <span>历史运行</span>
+        <button class="icon-subtle" id="btnRefreshRuns" type="button" title="刷新列表" aria-label="刷新列表">↻</button>
+      </div>
+
+      <nav class="run-list" id="runsList" aria-label="历史运行记录">
+        <div class="sidebar-empty">正在读取记录…</div>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <span class="engine-status" id="healthPill">
+          <i class="status-dot" id="healthDot"></i>
+          <span id="healthText">连接中</span>
+        </span>
+        <button class="kbd-trigger" id="btnCmdPalette" type="button" title="快捷搜索 (Ctrl+K)">⌘K</button>
+      </div>
+    </aside>
+
+    <!-- 主内容画布 -->
+    <main class="main">
+      <!-- 视图 A：极简创作页（渐进披露高级参数） -->
+      <section class="page page-create" id="createView">
+        <header class="create-header">
+          <h1>定制一个新模型</h1>
+          <p class="lead">用一句话说明目标领域与输出格式，系统将自动完成语料准备、训练与盲测验证。</p>
+        </header>
+
+        <div class="composer" id="composerDropzone">
+          <textarea
+            id="promptInput"
+            rows="4"
+            placeholder="例如：帮我训一个懂金融量化风控术语、严格按 JSON 格式输出的助手"
+          ></textarea>
+
+          <!-- 已附加本地文件（无文件时隐藏） -->
+          <div class="file-list hidden" id="fileTags"></div>
+
+          <div class="composer-bar">
+            <button class="disclosure-toggle" id="btnToggleOptions" type="button" aria-expanded="false">
+              <span id="optionsSummaryText">默认设置：自动模式 · 20 条样本 · 联网检索</span>
+              <span class="chevron" aria-hidden="true">▾</span>
+            </button>
+
+            <div class="composer-actions">
+              <button class="btn-outline" id="btnPreviewPlan" type="button">预览规划</button>
+              <button class="btn-solid" id="btnStartRun" type="button">开始训练</button>
+            </div>
+          </div>
+
+          <!-- 第 2 层渐进披露：高级设置（默认折叠） -->
+          <div class="options-drawer hidden" id="optionsDrawer">
+            <div class="options-grid">
+              <label class="field">
+                <span>训练模式</span>
+                <select id="modeSelect">
+                  <option value="auto">自动识别</option>
+                  <option value="finetune_lora">LoRA 微调（开源基座）</option>
+                  <option value="scratch_tiny_lm">从零训练（轻量 Transformer）</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>目标有效样本数</span>
+                <input type="number" id="samplesInput" min="10" max="500" step="5" value="20" />
+              </label>
+
+              <label class="field">
+                <span>基座模型（LoRA 模式）</span>
+                <input type="text" id="baseModelInput" value="sshleifer/tiny-gpt2" placeholder="sshleifer/tiny-gpt2" />
+              </label>
+
+              <label class="field">
+                <span>训练轮数（留空用默认）</span>
+                <input type="number" id="epochsInput" min="1" max="50" placeholder="自动" />
+              </label>
+            </div>
+
+            <div class="options-foot">
+              <label class="check-inline">
+                <input type="checkbox" id="webSearchCheckbox" checked />
+                <span>启用联网语料检索（断网自动降级）</span>
+              </label>
+
+              <div>
+                <button class="btn-link" id="btnAttachFile" type="button">+ 上传本地语料 (.txt / .md)</button>
+                <input type="file" id="fileInput" accept=".txt,.md" multiple hidden />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="example-row">
+          <span class="muted">示例：</span>
+          <button class="example-link" type="button" data-preset="finance">金融风控 JSON</button>
+          <span class="sep">·</span>
+          <button class="example-link" type="button" data-preset="sre">云原生 SRE 从零训练</button>
+          <span class="sep">·</span>
+          <button class="example-link" type="button" data-preset="medical">临床医学合规</button>
+          <span class="sep">·</span>
+          <button class="example-link" type="button" data-preset="ai">大模型工程问答</button>
+        </div>
+
+        <p class="form-feedback hidden" id="creatorFeedback"></p>
+
+        <!-- 第 2 层渐进披露：Planner 规划预览（按需展示） -->
+        <section class="plan-sheet hidden" id="planPreviewBox">
+          <div class="sheet-head">
+            <h2>规划预览</h2>
+            <div class="sheet-actions">
+              <button class="btn-link" id="btnClosePlan" type="button">关闭</button>
+              <button class="btn-solid btn-sm" id="btnLaunchFromPlan" type="button">按此规划启动</button>
+            </div>
+          </div>
+          <dl class="kv-list" id="planPreviewContent"></dl>
+          <ul class="note-list" id="planPreviewNotes"></ul>
+        </section>
+      </section>
+
+      <!-- 视图 B：极简报告式详情页（严格三层渐进式披露） -->
+      <article class="page page-detail hidden" id="dashboardSection">
+        <!-- 第 1 层：核心页头与自然语言总结 -->
+        <header class="detail-header">
+          <div class="detail-meta-bar">
+            <div class="meta-left">
+              <button class="mono-id" id="detailRunIdBtn" type="button" title="点击复制运行 ID">
+                <span id="detailRunId">-</span>
+              </button>
+              <span class="sep">·</span>
+              <span id="detailModeText">-</span>
+              <span class="sep">·</span>
+              <span class="status-inline" id="detailStatusInline">
+                <i class="status-dot" id="detailStatusDot"></i>
+                <span id="detailStatusText">-</span>
+              </span>
+            </div>
+            <div class="meta-right">
+              <button class="btn-link" id="btnCloneRun" type="button">复刻重跑</button>
+              <button class="btn-link" id="btnReloadDetail" type="button">刷新</button>
+              <button class="btn-link danger" id="btnDeleteRun" type="button">删除</button>
+            </div>
+          </div>
+
+          <h1 class="detail-title" id="detailPrompt">-</h1>
+          <p class="detail-summary" id="detailSummaryLine">-</p>
+          <div class="error-note hidden" id="detailErrorBanner"></div>
+        </header>
+
+        <!-- 第 1 层：3 个无框排版核心指标 -->
+        <section class="metrics-strip" aria-label="核心结果指标">
+          <div class="metric-col">
+            <div class="metric-label">验证集困惑度</div>
+            <div class="metric-value tabular" id="kpiPplValue">-</div>
+            <div class="metric-sub tabular" id="kpiPplSub">-</div>
+          </div>
+          <div class="metric-col">
+            <div class="metric-label">最终训练 Loss</div>
+            <div class="metric-value tabular" id="kpiLossValue">-</div>
+            <div class="metric-sub tabular" id="kpiLossSub">-</div>
+          </div>
+          <div class="metric-col">
+            <div class="metric-label">有效数据集</div>
+            <div class="metric-value tabular" id="kpiDataValue">-</div>
+            <div class="metric-sub tabular" id="kpiDataSub">-</div>
+          </div>
+        </section>
+
+        <!-- 第 1 层：唯一一张极简干净的 Loss 趋势图 -->
+        <section class="chart-block">
+          <div class="block-head">
+            <h2>训练 Loss 变化</h2>
+            <span class="muted tabular" id="lossRangeText">-</span>
+          </div>
+          <div class="chart-stage" id="lossChartContainer">
+            <div class="empty-line">等待训练数据…</div>
+          </div>
+        </section>
+
+        <!-- 第 2 层：渐进式披露目录（已完成默认全部折叠，运行中自动展开流程） -->
+        <section class="disclosure-stack" aria-label="详细报告按需展开">
+          <!-- 折叠区 1：执行流程与实时日志 -->
+          <details class="disclosure-item" id="secPipeline">
+            <summary class="disclosure-summary">
+              <div class="summary-left">
+                <span class="summary-title">执行流程与状态日志</span>
+                <span class="summary-meta tabular" id="summaryPipelineMeta">-</span>
+              </div>
+              <span class="summary-arrow" aria-hidden="true">展开 ▾</span>
+            </summary>
+            <div class="disclosure-body">
+              <ol class="step-list" id="pipelineStepper"></ol>
+
+              <!-- 第 3 层披露：原始流转日志 -->
+              <details class="nested-disclosure" id="secRawLogs">
+                <summary class="nested-summary">
+                  <span>查看原始状态机日志</span>
+                  <span class="muted tabular" id="logCountText">0 条</span>
+                </summary>
+                <div class="log-box" id="logTerminal"></div>
+              </details>
+            </div>
+          </details>
+
+          <!-- 折叠区 2：独立验证集盲测对比 -->
+          <details class="disclosure-item" id="secEval">
+            <summary class="disclosure-summary">
+              <div class="summary-left">
+                <span class="summary-title">盲测对比报告</span>
+                <span class="summary-meta tabular" id="summaryEvalMeta">-</span>
+              </div>
+              <span class="summary-arrow" aria-hidden="true">展开 ▾</span>
+            </summary>
+            <div class="disclosure-body">
+              <div id="evalBodyWrap">
+                <div class="empty-line">盲测尚未完成</div>
+              </div>
+
+              <!-- 第 3 层披露：盲测生成样例对照 -->
+              <details class="nested-disclosure hidden" id="secEvalSamples">
+                <summary class="nested-summary">
+                  <span>查看训练前后生成样例对照</span>
+                  <span class="muted tabular" id="evalSampleCountText">0 条</span>
+                </summary>
+                <div class="diff-stack" id="evalSampleDiffs"></div>
+              </details>
+            </div>
+          </details>
+
+          <!-- 折叠区 3：语料溯源与数据集样本 -->
+          <details class="disclosure-item" id="secData">
+            <summary class="disclosure-summary">
+              <div class="summary-left">
+                <span class="summary-title">语料来源与数据集抽检</span>
+                <span class="summary-meta tabular" id="summaryDataMeta">-</span>
+              </div>
+              <span class="summary-arrow" aria-hidden="true">展开 ▾</span>
+            </summary>
+            <div class="disclosure-body">
+              <div class="sub-block">
+                <div class="sub-head">
+                  <span>检索词与来源</span>
+                  <span class="muted" id="searchQueryLine">-</span>
+                </div>
+                <div id="corpusSourcesWrap"></div>
+              </div>
+
+              <div class="sub-block">
+                <div class="sub-head">
+                  <div class="seg-links">
+                    <button class="seg-link active" id="btnShowTrain" type="button">训练集</button>
+                    <span class="sep">/</span>
+                    <button class="seg-link" id="btnShowVal" type="button">验证集</button>
+                  </div>
+                  <input type="text" class="inline-search" id="sampleSearchInput" placeholder="筛选样本…" />
+                </div>
+                <div class="sample-list" id="datasetSamplesList"></div>
+                <div class="load-more-row hidden" id="loadMoreRow">
+                  <button class="btn-link" id="btnLoadMoreSamples" type="button">显示更多样本</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <!-- 折叠区 4：训练规格与落盘产物 -->
+          <details class="disclosure-item" id="secArtifacts">
+            <summary class="disclosure-summary">
+              <div class="summary-left">
+                <span class="summary-title">训练规格与落盘模型文件</span>
+                <span class="summary-meta tabular" id="summaryArtifactMeta">-</span>
+              </div>
+              <span class="summary-arrow" aria-hidden="true">展开 ▾</span>
+            </summary>
+            <div class="disclosure-body">
+              <div class="sub-block">
+                <div class="sub-head"><span>落盘目录与权重文件</span></div>
+                <dl class="kv-list" id="artifactMeta"></dl>
+                <div id="artifactFilesWrap" style="margin-top: 12px;"></div>
+              </div>
+
+              <!-- 第 3 层披露：原始 TrainingSpec JSON -->
+              <details class="nested-disclosure">
+                <summary class="nested-summary">
+                  <span>查看完整 TrainingSpec JSON 与约束说明</span>
+                </summary>
+                <ul class="note-list" id="clarificationNotes"></ul>
+                <pre class="code-plain" id="specJsonBox">{}</pre>
+              </details>
+            </div>
+          </details>
+        </section>
+
+        <footer class="detail-footer tabular" id="detailMetaLine"></footer>
+      </article>
+    </main>
+  </div>
+
+  <!-- 素净快捷跳转面板 (Ctrl+K) -->
+  <div class="cmd-overlay hidden" id="cmdBackdrop">
+    <div class="cmd-dialog" role="dialog" aria-modal="true" aria-label="快捷跳转">
+      <div class="cmd-head">
+        <input type="text" id="cmdSearchInput" placeholder="搜索历史运行或新建任务…" autocomplete="off" />
+        <span class="muted">Esc</span>
+      </div>
+      <div class="cmd-items" id="cmdResultsList"></div>
+    </div>
+  </div>
+
+  <div class="toast-host" id="toastContainer"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

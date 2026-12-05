@@ -1,0 +1,11 @@
+{
+  "mode": "finetune_lora",
+  "base_model": "sshleifer/tiny-gpt2",
+  "base_model_source": "huggingface://sshleifer/tiny-gpt2",
+  "target_modules": [
+    "c_attn"
+  ],
+  "trainable_params": 128,
+  "total_params": 102842,
+  "device": "cpu"
+}
