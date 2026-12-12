@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AutoModel-Factory</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261209_3" />
 </head>
 <body>
   <div class="layout">
@@ -29,7 +29,10 @@
           <i class="status-dot" id="healthDot"></i>
           <span id="healthText">连接中</span>
         </span>
-        <button class="kbd-trigger" id="btnCmdPalette" type="button" title="快捷搜索 (Ctrl+K)">⌘K</button>
+        <div class="sidebar-bottom-right">
+          <button class="btn-link help-trigger" id="btnOpenHelp" type="button">使用指南</button>
+          <button class="kbd-trigger" id="btnCmdPalette" type="button" title="快捷搜索 (Ctrl+K)">⌘K</button>
+        </div>
       </div>
     </aside>
 
@@ -39,7 +42,10 @@
       <section class="page page-create" id="createView">
         <header class="create-header">
           <h1>定制一个新模型</h1>
-          <p class="lead">用一句话说明目标领域与输出格式，系统将自动完成语料准备、训练与盲测验证。</p>
+          <p class="lead">
+            用一句话说明目标领域与输出格式，系统将自动完成语料准备、训练与盲测验证。
+            <button class="inline-guide-link" id="btnOpenHelpHero" type="button">30 秒上手指南 →</button>
+          </p>
         </header>
 
         <div class="composer" id="composerDropzone">
@@ -74,21 +80,28 @@
                   <option value="finetune_lora">LoRA 微调（开源基座）</option>
                   <option value="scratch_tiny_lm">从零训练（轻量 Transformer）</option>
                 </select>
+                <small class="field-hint">新手体验推荐「从零训练」，接现成大模型选「LoRA 微调」</small>
               </label>
 
               <label class="field">
                 <span>目标有效样本数</span>
                 <input type="number" id="samplesInput" min="10" max="500" step="5" value="20" />
+                <small class="field-hint">自动准备并过滤后的训练+测试总题量，默认 20 条最快</small>
               </label>
 
               <label class="field">
-                <span>基座模型（LoRA 模式）</span>
-                <input type="text" id="baseModelInput" value="sshleifer/tiny-gpt2" placeholder="sshleifer/tiny-gpt2" />
+                <span>基座模型（LoRA 模式，可填本地路径）</span>
+                <div class="input-with-btn">
+                  <input type="text" id="baseModelInput" value="Qwen/Qwen2.5-0.5B-Instruct" placeholder="Qwen/Qwen2.5-0.5B-Instruct 或本地文件夹路径" />
+                  <button class="btn-outline btn-xs-inline" id="btnCheckModel" type="button">检测</button>
+                </div>
+                <small class="field-hint" id="modelCheckHint">真实中文对话请用 Qwen/Qwen2.5-0.5B-Instruct 或本地中文模型（sshleifer/tiny-gpt2 仅作无语义流程测试）</small>
               </label>
 
               <label class="field">
                 <span>训练轮数（留空用默认）</span>
                 <input type="number" id="epochsInput" min="1" max="50" placeholder="自动" />
+                <small class="field-hint">模型把题库反复学几遍，轮数越多通常 Loss 越低</small>
               </label>
             </div>
 
@@ -151,6 +164,7 @@
               </span>
             </div>
             <div class="meta-right">
+              <button class="btn-outline btn-sm hidden" id="btnQuickChat" type="button">试聊模型</button>
               <button class="btn-link" id="btnCloneRun" type="button">复刻重跑</button>
               <button class="btn-link" id="btnReloadDetail" type="button">刷新</button>
               <button class="btn-link danger" id="btnDeleteRun" type="button">删除</button>
@@ -165,17 +179,32 @@
         <!-- 第 1 层：3 个无框排版核心指标 -->
         <section class="metrics-strip" aria-label="核心结果指标">
           <div class="metric-col">
-            <div class="metric-label">验证集困惑度</div>
+            <div class="metric-label">
+              <span>验证集困惑度</span>
+              <span class="help-dot" tabindex="0" aria-label="验证集困惑度说明">?
+                <span class="help-popover">衡量模型面对“没见过的新考题”时的迷茫程度（PPL）。数值越低，说明模型学得越扎实。</span>
+              </span>
+            </div>
             <div class="metric-value tabular" id="kpiPplValue">-</div>
             <div class="metric-sub tabular" id="kpiPplSub">-</div>
           </div>
           <div class="metric-col">
-            <div class="metric-label">最终训练 Loss</div>
+            <div class="metric-label">
+              <span>最终训练 Loss</span>
+              <span class="help-dot" tabindex="0" aria-label="最终训练 Loss 说明">?
+                <span class="help-popover">可理解为模型刷题时的“错题率”。训练过程中数值一路下降，代表模型正在有效吸收知识。</span>
+              </span>
+            </div>
             <div class="metric-value tabular" id="kpiLossValue">-</div>
             <div class="metric-sub tabular" id="kpiLossSub">-</div>
           </div>
           <div class="metric-col">
-            <div class="metric-label">有效数据集</div>
+            <div class="metric-label">
+              <span>有效数据集</span>
+              <span class="help-dot" tabindex="0" aria-label="有效数据集说明">?
+                <span class="help-popover">通过质量筛选的问答样本总数，系统按 8:2 严格切分为“练习题（训练）”与“闭卷考题（验证）”，防止作弊。</span>
+              </span>
+            </div>
             <div class="metric-value tabular" id="kpiDataValue">-</div>
             <div class="metric-sub tabular" id="kpiDataSub">-</div>
           </div>
@@ -194,6 +223,58 @@
 
         <!-- 第 2 层：渐进式披露目录（已完成默认全部折叠，运行中自动展开流程） -->
         <section class="disclosure-stack" aria-label="详细报告按需展开">
+          <!-- 折叠区 0：在线对话试聊（训练完成后可用） -->
+          <details class="disclosure-item" id="secChat">
+            <summary class="disclosure-summary">
+              <div class="summary-left">
+                <span class="summary-title">在线对话试聊</span>
+                <span class="summary-meta" id="summaryChatMeta">直接提问并对比训练前后的回答效果</span>
+              </div>
+              <span class="summary-arrow" aria-hidden="true">展开 ▾</span>
+            </summary>
+            <div class="disclosure-body">
+              <div class="chat-toolbar">
+                <label class="check-inline">
+                  <input type="checkbox" id="chatCompareCheckbox" checked />
+                  <span>同题对比训练前原模型</span>
+                </label>
+                <div class="chat-toolbar-right">
+                  <button class="btn-link" id="btnToggleChatParams" type="button" aria-expanded="false">参数 ▾</button>
+                  <span class="sep">·</span>
+                  <button class="btn-link" id="btnClearChat" type="button">清空</button>
+                </div>
+              </div>
+
+              <!-- 渐进披露：采样参数默认收起，保持试聊区清爽 -->
+              <div class="chat-params-drawer hidden" id="chatParamsDrawer">
+                <label class="param-mini">
+                  <span>最大生成长度</span>
+                  <input type="number" id="chatMaxTokens" min="16" max="512" step="16" value="180" />
+                </label>
+                <label class="param-mini">
+                  <span>温度 (Temperature)</span>
+                  <input type="number" id="chatTemperature" min="0" max="1.5" step="0.1" value="0.2" />
+                </label>
+              </div>
+
+              <div class="chat-notice hidden" id="chatModelNotice"></div>
+
+              <div class="chat-suggestions hidden" id="chatSuggestions"></div>
+
+              <div class="chat-thread" id="chatThread">
+                <div class="empty-line">在下方输入问题（或点击上方验证集试问），直观对比训练前后的回复差异。</div>
+              </div>
+
+              <div class="chat-composer">
+                <textarea id="chatInput" rows="3" placeholder="向刚训练好的模型提问，例如：请按固定 JSON 格式解释核心术语…"></textarea>
+                <div class="chat-composer-bar">
+                  <span class="chat-composer-hint" id="chatStatusHint">Enter 发送 · Shift+Enter 换行</span>
+                  <button class="btn-solid btn-sm" id="btnSendChat" type="button">发送</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
           <!-- 折叠区 1：执行流程与实时日志 -->
           <details class="disclosure-item" id="secPipeline">
             <summary class="disclosure-summary">
@@ -288,7 +369,13 @@
             </summary>
             <div class="disclosure-body">
               <div class="sub-block">
-                <div class="sub-head"><span>落盘目录与权重文件</span></div>
+                <div class="sub-head">
+                  <span>落盘目录与权重文件</span>
+                  <div class="export-actions">
+                    <button class="btn-link" id="btnCopyUsageCode" type="button">复制 Python 调用代码</button>
+                    <button class="btn-outline btn-xs-inline" id="btnExportModelZip" type="button">下载模型包 (.zip)</button>
+                  </div>
+                </div>
                 <dl class="kv-list" id="artifactMeta"></dl>
                 <div id="artifactFilesWrap" style="margin-top: 12px;"></div>
               </div>
@@ -310,6 +397,91 @@
     </main>
   </div>
 
+  <!-- 右侧滑出式《使用指南》抽屉（极简白纸风 · 面向普通新手） -->
+  <div class="drawer-overlay hidden" id="helpBackdrop">
+    <aside class="help-drawer" id="helpDrawer" role="dialog" aria-modal="true" aria-label="使用指南与帮助文档">
+      <header class="drawer-head">
+        <div>
+          <h2>使用指南</h2>
+          <p class="drawer-sub">写给第一次接触模型定制的普通用户</p>
+        </div>
+        <button class="icon-subtle drawer-close" id="btnCloseHelp" type="button" aria-label="关闭使用指南">✕</button>
+      </header>
+
+      <div class="drawer-body">
+        <section class="guide-section">
+          <h3>一、3 步完成你的第一次模型定制</h3>
+          <ol class="guide-steps">
+            <li>
+              <strong>写一句大白话需求</strong>
+              <p>点击左侧「新建」，直接告诉系统你想训练什么助手（例如“懂财务报销规则、按固定 JSON 输出的客服”）。</p>
+            </li>
+            <li>
+              <strong>按需上传资料或保持默认</strong>
+              <p>如果有自己的业务文档，点开输入框左下角「设置」上传 <code>.txt</code> 或 <code>.md</code> 文件；没有也没关系，系统会自动检索并整理领域知识。</p>
+            </li>
+            <li>
+              <strong>点击「开始训练」并验收成绩单</strong>
+              <p>系统会自动出题、质检、划分考卷、训练模型并做训练前后盲测。完成后，你会看到困惑度、Loss 曲线和落盘的模型文件。</p>
+            </li>
+          </ol>
+          <div class="guide-try-row">
+            <button class="btn-solid btn-sm" id="btnTryBeginnerPreset" type="button">载入新手体验示例（10 秒见效）</button>
+            <span class="muted">自动填入「云原生 SRE 从零训练」配置</span>
+          </div>
+        </section>
+
+        <section class="guide-section">
+          <h3>二、两种训练模式该怎么选？</h3>
+          <dl class="guide-compare">
+            <dt>从零训练（scratch_tiny_lm）</dt>
+            <dd>从一张白纸搭起一个超轻量级神经网络。几秒钟就能在普通电脑上跑完，能非常直观地看到 Loss 曲线大幅下降、困惑度骤降，<strong>最适合新手体验完整训练原理</strong>。</dd>
+            <dt>LoRA 微调（finetune_lora）</dt>
+            <dd>在已有的开源大模型基础上“上专业补习班”，只训练极小比例的外挂权重（Adapter）。默认使用极轻的 <code>sshleifer/tiny-gpt2</code> 跑通流程；若电脑有独立显卡，可在设置里换成 <code>Qwen/Qwen2.5-0.5B-Instruct</code> 或更大模型投入实战。</dd>
+          </dl>
+        </section>
+
+        <section class="guide-section">
+          <h3>三、30 秒看懂训练结果指标</h3>
+          <dl class="guide-compare">
+            <dt>训练 Loss（错题率）</dt>
+            <dd>模型反复练习题库时的预测误差。折线从左上往右下走，说明模型真的在“学会”而不是原地踏步。</dd>
+            <dt>验证集困惑度 PPL（迷茫度）</dt>
+            <dd>用模型从未见过的闭卷题测试它的把握程度。<strong>数字越小越好</strong>（例如从 487 降到 9，说明从胡猜变成了有把握）。</dd>
+            <dt>8:2 防泄露划分</dt>
+            <dd>系统自动把有效样本切成 80% 训练集（平时刷题）和 20% 验证集（期末闭卷考），保证考题不重复，成绩真实可信。</dd>
+            <dt>盲测对比报告</dt>
+            <dd>把“训练前”与“训练后”的模型放到同一套闭卷题上对比格式遵循度、关键词命中率、拒答边界和真实生成样例。</dd>
+          </dl>
+        </section>
+
+        <section class="guide-section">
+          <h3>四、常见问题</h3>
+          <details class="faq-item">
+            <summary>我没有配置 OpenAI API Key，也没有高端显卡，能用吗？</summary>
+            <p>完全可以。未配置外部 API Key 时，系统会自动启用离线规划器与规则裁判；没有独立显卡时会自动使用 CPU 运行，所有流程都能完整跑通。</p>
+          </details>
+          <details class="faq-item">
+            <summary>怎么把自己的文档喂给模型学习？</summary>
+            <p>在「新建」页点开左下角「设置」，点击「+ 上传本地语料」，或直接把电脑里的 <code>.txt</code> / <code>.md</code> 文件拖进需求输入框即可。</p>
+          </details>
+          <details class="faq-item">
+            <summary>怎么把自己已有的本地小模型放进去训练？</summary>
+            <p>在「新建」页展开「设置」，训练模式选「LoRA 微调」，将你本地 Hugging Face 模型文件夹的绝对路径（需包含 <code>config.json</code> 和 <code>.safetensors</code>/<code>.bin</code> 权重）粘贴到「基座模型」并点「检测」确认即可。注：单文件 <code>.gguf</code> 暂不支持直接微调。</p>
+          </details>
+          <details class="faq-item">
+            <summary>训练出来的模型如何取出使用或直接试聊？</summary>
+            <p>训练完成后，点击详情页右上角「试聊模型」或展开「在线对话试聊」，即可直接对话并同题对比训练前后的回答。如需取出到其他项目使用，展开「训练规格与落盘模型文件」，点「下载模型包 (.zip)」或「复制 Python 调用代码」即可（压缩包内含权重与 <code>USAGE_EXAMPLE.py</code>）。</p>
+          </details>
+          <details class="faq-item">
+            <summary>如何用更大的开源模型（如 Qwen 0.5B / 3B）微调？</summary>
+            <p>在「新建」页展开「设置」，将训练模式选为「LoRA 微调」，把基座模型改成 <code>Qwen/Qwen2.5-0.5B-Instruct</code> 等 Hugging Face 模型名即可。如国内拉取较慢，启动前可设置环境变量 <code>HF_ENDPOINT=https://hf-mirror.com</code>。</p>
+          </details>
+        </section>
+      </div>
+    </aside>
+  </div>
+
   <!-- 素净快捷跳转面板 (Ctrl+K) -->
   <div class="cmd-overlay hidden" id="cmdBackdrop">
     <div class="cmd-dialog" role="dialog" aria-modal="true" aria-label="快捷跳转">
@@ -323,6 +495,6 @@
 
   <div class="toast-host" id="toastContainer"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=20261209_3"></script>
 </body>
 </html>

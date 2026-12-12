@@ -47,7 +47,7 @@
       prompt: "帮我训一个懂金融量化风控术语、严格 JSON 格式输出的助手，拒绝回答越界问题",
       mode: "finetune_lora",
       samples: 20,
-      baseModel: "sshleifer/tiny-gpt2",
+      baseModel: "Qwen/Qwen2.5-0.5B-Instruct",
       epochs: "3",
       webSearch: true,
     },
@@ -55,15 +55,15 @@
       prompt: "从零训练一个懂云原生 SRE 运维术语并按固定 JSON 格式输出的轻量模型",
       mode: "scratch_tiny_lm",
       samples: 20,
-      baseModel: "sshleifer/tiny-gpt2",
-      epochs: "10",
+      baseModel: "Qwen/Qwen2.5-0.5B-Instruct",
+      epochs: "24",
       webSearch: false,
     },
     medical: {
       prompt: "帮我微调一个懂临床医学适应症与禁忌症术语、结构化 JSON 输出的科普助手",
       mode: "finetune_lora",
       samples: 20,
-      baseModel: "sshleifer/tiny-gpt2",
+      baseModel: "Qwen/Qwen2.5-0.5B-Instruct",
       epochs: "3",
       webSearch: true,
     },
@@ -71,8 +71,8 @@
       prompt: "从零训练一个懂人工智能大模型工程术语（LoRA/RAG/Transformer）的 JSON 助手",
       mode: "scratch_tiny_lm",
       samples: 20,
-      baseModel: "sshleifer/tiny-gpt2",
-      epochs: "10",
+      baseModel: "Qwen/Qwen2.5-0.5B-Instruct",
+      epochs: "24",
       webSearch: false,
     },
   };
@@ -89,6 +89,8 @@
     selectedFiles: [],
     eventSource: null,
     lastOpenedRunId: null,
+    chatHistoryByRun: {},
+    chatBusy: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -291,6 +293,7 @@
         const st = detail.manifest.status;
         const isLive = detail.is_running || (st !== "completed" && st !== "failed");
         const isFailed = st === "failed";
+        $("secChat").open = false;
         $("secPipeline").open = isLive || isFailed;
         $("secRawLogs").open = isLive || isFailed;
         $("secEval").open = false;
@@ -363,9 +366,11 @@
       const data = await apiFetch(`/api/runs/${encodeURIComponent(runId)}/samples?limit=50`);
       state.selectedSamples = data;
       renderDatasetSamples();
+      renderChatSuggestions();
     } catch {
       state.selectedSamples = { train: [], val: [] };
       renderDatasetSamples();
+      renderChatSuggestions();
     }
   }
 
@@ -435,6 +440,7 @@
     renderMinimalLossChart(curve);
 
     // 第 2 层摘要行 + 内容渲染
+    renderChatSection(m);
     renderPipelineSection(m);
     renderEvalSection(er);
     renderDataSection(m);
@@ -1141,9 +1147,291 @@
   }
 
   /* ========================================================================
-     快捷命令面板 (Ctrl+K)
+     在线对话试聊、模型导出与本地模型路径检测
      ======================================================================== */
+  function prettyMaybeJson(text) {
+    const s = String(text ?? "").trim();
+    if (!s) return "（空输出）";
+    try {
+      return JSON.stringify(JSON.parse(s), null, 2);
+    } catch {
+      return s;
+    }
+  }
+
+  function renderChatSection(m) {
+    const ready = m.status === "completed" && Boolean(m.model_artifact_path);
+    $("btnQuickChat").classList.toggle("hidden", !ready);
+    $("btnExportModelZip").disabled = !ready;
+    $("btnCopyUsageCode").disabled = !ready;
+    $("chatInput").disabled = !ready || state.chatBusy;
+    $("btnSendChat").disabled = !ready || state.chatBusy;
+    $("btnSendChat").textContent = state.chatBusy ? "生成中…" : "发送";
+    $("chatStatusHint").textContent = state.chatBusy
+      ? "正在调用模型生成回复，请稍候…"
+      : ready
+      ? "Enter 发送 · Shift+Enter 换行"
+      : "训练完成后可在线对话";
+
+    const noticeEl = $("chatModelNotice");
+    const baseLower = String(m.spec?.base_model || "").toLowerCase();
+    const pplAfter = m.eval_report?.after?.perplexity;
+    if (m.spec?.mode === "finetune_lora" && baseLower.includes("tiny-gpt2")) {
+      noticeEl.textContent =
+        "提示：当前记录使用的是极轻流程测试基座「sshleifer/tiny-gpt2」（2 维随机权重，不含中文语义），试聊出现随机英文属正常现象。如需真实中文对话，请在「新建 → 设置」中使用 Qwen/Qwen2.5-0.5B-Instruct 或本地中文模型，或试聊左侧「从零训练」记录。";
+      noticeEl.classList.remove("hidden");
+    } else if (pplAfter != null && pplAfter > 1000) {
+      noticeEl.textContent = `提示：当前模型验证集困惑度较高（PPL=${pplAfter.toFixed(
+        1
+      )}），回复可能不稳定；建议使用预训练中文基座模型或增加训练轮数。`;
+      noticeEl.classList.remove("hidden");
+    } else {
+      noticeEl.classList.add("hidden");
+      noticeEl.textContent = "";
+    }
+
+    const history = state.chatHistoryByRun[m.run_id] || [];
+    $("summaryChatMeta").textContent = ready
+      ? history.length
+        ? `已对话 ${history.length} 轮 · 支持训练前后同题对比`
+        : "模型已就绪 · 直接提问并对比训练前后效果"
+      : "训练完成后可在线试聊";
+
+    renderChatThread(m.run_id, ready);
+  }
+
+  function renderChatSuggestions() {
+    const box = $("chatSuggestions");
+    const valList = state.selectedSamples.val || [];
+    if (!valList.length) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    const inDomain = valList.filter((s) => s.sample_type !== "refusal").slice(0, 2);
+    const refusal = valList.filter((s) => s.sample_type === "refusal").slice(0, 1);
+    const picks = [...inDomain, ...refusal];
+    if (!picks.length) {
+      box.classList.add("hidden");
+      return;
+    }
+
+    box.classList.remove("hidden");
+    box.innerHTML =
+      `<span class="muted">试问验证集题：</span>` +
+      picks
+        .map(
+          (s, idx) =>
+            `<button class="chat-sugg-btn" type="button" data-idx="${idx}" title="${escapeHtml(
+              s.instruction
+            )}">${escapeHtml(s.instruction.slice(0, 28))}${s.instruction.length > 28 ? "…" : ""}</button>`
+        )
+        .join("");
+
+    box.querySelectorAll(".chat-sugg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const picked = picks[Number(btn.dataset.idx)];
+        if (picked) {
+          $("chatInput").value = picked.instruction;
+          handleSendChat(picked.instruction, picked.input || "");
+        }
+      });
+    });
+  }
+
+  function renderChatThread(runId, ready) {
+    const thread = $("chatThread");
+    const turns = state.chatHistoryByRun[runId] || [];
+    if (!turns.length) {
+      thread.innerHTML = `<div class="empty-line">${
+        ready
+          ? "在下方输入问题（或点击上方验证集试问），直观对比训练前后的回复差异。"
+          : "该运行尚未完成训练，待状态变为「已完成」后即可在线对话。"
+      }</div>`;
+      return;
+    }
+
+    thread.innerHTML = turns
+      .map((t) => {
+        const meta = t.pending
+          ? "生成中…"
+          : t.error
+          ? "推理出错"
+          : `${t.latencyMs} ms · ${t.device}`;
+        if (t.pending) {
+          return `
+            <div class="chat-turn">
+              <div class="chat-user-msg">
+                <span>问：${escapeHtml(t.question)}</span>
+                <span class="chat-latency">${escapeHtml(meta)}</span>
+              </div>
+              <div class="chat-reply-box">正在加载模型权重并生成回答，首次对话约需数秒…</div>
+            </div>
+          `;
+        }
+        if (t.error) {
+          return `
+            <div class="chat-turn">
+              <div class="chat-user-msg">
+                <span>问：${escapeHtml(t.question)}</span>
+                <span class="chat-latency text-bad">失败</span>
+              </div>
+              <div class="chat-reply-box text-bad">${escapeHtml(t.error)}</div>
+            </div>
+          `;
+        }
+        const hasBefore = t.beforeReply != null;
+        return `
+          <div class="chat-turn">
+            <div class="chat-user-msg">
+              <span>问：${escapeHtml(t.question)}</span>
+              <span class="chat-latency tabular">${escapeHtml(meta)}</span>
+            </div>
+            <div class="chat-replies-grid ${hasBefore ? "" : "single"}">
+              ${
+                hasBefore
+                  ? `<div class="chat-reply-box">
+                      <div class="chat-reply-label">训练前原模型</div>
+                      ${escapeHtml(prettyMaybeJson(t.beforeReply))}
+                    </div>`
+                  : ""
+              }
+              <div class="chat-reply-box is-after">
+                <div class="chat-reply-label">训练后模型</div>
+                ${escapeHtml(prettyMaybeJson(t.afterReply))}
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  async function handleSendChat(overrideMsg = null, contextInput = "") {
+    const rid = state.selectedRunId;
+    const m = state.selectedDetail?.manifest;
+    if (!rid || !m || m.status !== "completed") {
+      showToast("当前模型尚未训练完成", true);
+      return;
+    }
+    if (state.chatBusy) return;
+
+    const msg = (overrideMsg !== null ? overrideMsg : $("chatInput").value).trim();
+    if (!msg) {
+      showToast("请输入你想提问的内容", true);
+      return;
+    }
+
+    if (!state.chatHistoryByRun[rid]) state.chatHistoryByRun[rid] = [];
+    const turn = { question: msg, pending: true };
+    state.chatHistoryByRun[rid].push(turn);
+    if (overrideMsg === null) $("chatInput").value = "";
+
+    state.chatBusy = true;
+    renderChatSection(m);
+
+    try {
+      const res = await apiFetch(`/api/runs/${encodeURIComponent(rid)}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: msg,
+          context_input: contextInput,
+          compare: $("chatCompareCheckbox").checked,
+          max_new_tokens: Number($("chatMaxTokens").value || 180),
+          temperature: Number($("chatTemperature").value || 0.2),
+        }),
+      });
+      turn.pending = false;
+      turn.afterReply = res.after_reply;
+      turn.beforeReply = res.before_reply;
+      turn.latencyMs = res.latency_ms;
+      turn.device = res.device;
+    } catch (err) {
+      turn.pending = false;
+      const isNetworkErr =
+        err instanceof TypeError || /failed to fetch|network/i.test(String(err.message || ""));
+      turn.error = isNetworkErr
+        ? "无法连接后端服务（请确认终端已重启运行 python server.py）。"
+        : err.message;
+      showToast(`对话失败：${turn.error}`, true);
+    } finally {
+      state.chatBusy = false;
+      renderChatSection(m);
+      $("chatInput").focus();
+    }
+  }
+
+  async function handleCheckModelSource() {
+    const raw = $("baseModelInput").value.trim();
+    const hint = $("modelCheckHint");
+    const btn = $("btnCheckModel");
+    btn.disabled = true;
+    hint.textContent = "正在检测模型路径…";
+    hint.className = "field-hint";
+    try {
+      const res = await apiFetch("/api/models/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model_source: raw }),
+      });
+      hint.textContent = res.message;
+      hint.className = `field-hint ${res.ok ? "text-good" : "text-bad"}`;
+    } catch (err) {
+      hint.textContent = `检测失败：${err.message}`;
+      hint.className = "field-hint text-bad";
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function handleExportModelZip() {
+    const rid = state.selectedRunId;
+    if (!rid) return;
+    window.location.href = `/api/runs/${encodeURIComponent(rid)}/export`;
+    showToast("正在打包并下载模型压缩包…");
+  }
+
+  async function handleCopyUsageCode() {
+    const m = state.selectedDetail?.manifest;
+    if (!m || !m.model_artifact_path) return;
+    const mode = m.spec?.mode || "finetune_lora";
+    const baseModel = m.spec?.base_model || "sshleifer/tiny-gpt2";
+    const artPath = m.model_artifact_path;
+
+    const code =
+      mode === "finetune_lora"
+        ? `from transformers import AutoModelForCausalLM, AutoTokenizer\nfrom peft import PeftModel\n\nbase_model = r"${baseModel}"\nadapter_dir = r"${artPath}"\ntokenizer = AutoTokenizer.from_pretrained(adapter_dir)\nmodel = PeftModel.from_pretrained(AutoModelForCausalLM.from_pretrained(base_model), adapter_dir)\nmodel.eval()\n\nprompt = "### Instruction:\\n请按指定格式回答问题。\\n### Response:\\n"\ninputs = tokenizer(prompt, return_tensors="pt")\nout = model.generate(**inputs, max_new_tokens=64)\nprint(tokenizer.decode(out[0], skip_special_tokens=True))`
+        : `from pathlib import Path\nfrom engine.tiny_lm import TinyCausalTransformerLM\n\nmodel, tokenizer = TinyCausalTransformerLM.load_pretrained(Path(r"${artPath}"))\nprompt = "### Instruction:\\n请解释核心术语。\\n### Response:\\n"\nids = tokenizer.encode(prompt, add_bos=True, add_eos=False)\nout = model.generate(ids, max_new_tokens=64, eos_id=tokenizer.eos_id, temperature=0.2)\nprint(tokenizer.decode(out, skip_special_tokens=True))`;
+
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast("已复制 Python 调用代码到剪贴板");
+    } catch {
+      showToast("剪贴板不可用，请点击「下载模型包」查看 USAGE_EXAMPLE.py", true);
+    }
+  }
+
+  /* ========================================================================
+     详情页操作事件绑定补全
+     ======================================================================== */
+  // 下面继续在 bindEvents 中挂载上述交互
+
+  /* ========================================================================
+     使用指南抽屉与快捷命令面板 (Ctrl+K)
+     ======================================================================== */
+  function openHelpDrawer() {
+    closeCmdPalette();
+    $("helpBackdrop").classList.remove("hidden");
+  }
+
+  function closeHelpDrawer() {
+    $("helpBackdrop").classList.add("hidden");
+  }
+
   function openCmdPalette() {
+    closeHelpDrawer();
     $("cmdBackdrop").classList.remove("hidden");
     $("cmdSearchInput").value = "";
     renderCmdResults("");
@@ -1158,6 +1446,7 @@
     const q = query.trim().toLowerCase();
     const items = [
       { label: "新建定制任务", meta: "创作页", action: () => showCreateView() },
+      { label: "打开使用指南与帮助文档", meta: "新手帮助", action: () => openHelpDrawer() },
       ...state.runs.map((r) => ({
         label: `${r.domain || r.run_id} — ${r.user_prompt.slice(0, 26)}`,
         meta: STAGE_LABEL[r.status] || r.status,
@@ -1256,7 +1545,37 @@
       }
     });
 
+    // 本地/在线基座模型路径检测
+    $("btnCheckModel").addEventListener("click", handleCheckModelSource);
+
     // 详情页操作
+    $("btnQuickChat").addEventListener("click", () => {
+      const sec = $("secChat");
+      sec.open = true;
+      sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      setTimeout(() => $("chatInput").focus(), 120);
+    });
+    $("btnToggleChatParams").addEventListener("click", () => {
+      const box = $("chatParamsDrawer");
+      const open = box.classList.toggle("hidden") === false;
+      $("btnToggleChatParams").setAttribute("aria-expanded", String(open));
+      $("btnToggleChatParams").textContent = open ? "参数 ▴" : "参数 ▾";
+    });
+    $("btnSendChat").addEventListener("click", () => handleSendChat());
+    $("chatInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        handleSendChat();
+      }
+    });
+    $("btnClearChat").addEventListener("click", () => {
+      if (!state.selectedRunId) return;
+      state.chatHistoryByRun[state.selectedRunId] = [];
+      if (state.selectedDetail?.manifest) renderChatSection(state.selectedDetail.manifest);
+    });
+    $("btnExportModelZip").addEventListener("click", handleExportModelZip);
+    $("btnCopyUsageCode").addEventListener("click", handleCopyUsageCode);
+
     $("btnCloneRun").addEventListener("click", cloneCurrentRunToCreate);
     $("btnReloadDetail").addEventListener("click", () => {
       if (state.selectedRunId) selectRun(state.selectedRunId, false);
@@ -1305,6 +1624,20 @@
       renderDatasetSamples();
     });
 
+    // 使用指南抽屉交互
+    $("btnOpenHelp").addEventListener("click", openHelpDrawer);
+    $("btnOpenHelpHero").addEventListener("click", openHelpDrawer);
+    $("btnCloseHelp").addEventListener("click", closeHelpDrawer);
+    $("helpBackdrop").addEventListener("click", (e) => {
+      if (e.target === $("helpBackdrop")) closeHelpDrawer();
+    });
+    $("btnTryBeginnerPreset").addEventListener("click", () => {
+      closeHelpDrawer();
+      showCreateView();
+      applyPreset("sre");
+      showToast("已填入新手示例，点击「开始训练」即可体验完整闭环");
+    });
+
     // 快捷面板与路由监听
     $("btnCmdPalette").addEventListener("click", openCmdPalette);
     $("cmdBackdrop").addEventListener("click", (e) => {
@@ -1318,6 +1651,7 @@
         else closeCmdPalette();
       } else if (e.key === "Escape") {
         closeCmdPalette();
+        closeHelpDrawer();
       }
     });
     window.addEventListener("hashchange", () => applyHashRoute());
