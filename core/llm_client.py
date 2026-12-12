@@ -16,19 +16,24 @@ class OptionalLLMClient:
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
         model: Optional[str] = None,
-        timeout: float = 30.0,
+        timeout: float = 8.0,
     ) -> None:
         self.api_key = (api_key or os.getenv("OPENAI_API_KEY") or "").strip()
         self.base_url = (base_url or os.getenv("OPENAI_BASE_URL") or "").strip() or None
         self.model = (model or os.getenv("OPENAI_MODEL") or "gpt-4o-mini").strip()
         self.timeout = timeout
         self._client: Any = None
+        self._tripped: bool = False
 
         if self.api_key:
             try:
                 from openai import OpenAI
 
-                kwargs: Dict[str, Any] = {"api_key": self.api_key, "timeout": self.timeout}
+                kwargs: Dict[str, Any] = {
+                    "api_key": self.api_key,
+                    "timeout": self.timeout,
+                    "max_retries": 0,
+                }
                 if self.base_url:
                     kwargs["base_url"] = self.base_url
                 self._client = OpenAI(**kwargs)
@@ -37,14 +42,14 @@ class OptionalLLMClient:
 
     @property
     def is_available(self) -> bool:
-        """当前是否具备可用的外部 LLM 接口。"""
-        return self._client is not None
+        """当前是否具备可用的外部 LLM 接口（触发熔断后自动降级为 False）。"""
+        return self._client is not None and not self._tripped
 
     def chat_json(
         self, system_prompt: str, user_prompt: str, temperature: float = 0.2
     ) -> Optional[Dict[str, Any]]:
-        """请求外部 LLM 返回 JSON 对象；失败或离线时返回 None。"""
-        if not self._client:
+        """请求外部 LLM 返回 JSON 对象；失败、超时或离线时熔断降级返回 None。"""
+        if not self.is_available:
             return None
         try:
             resp = self._client.chat.completions.create(
@@ -58,6 +63,8 @@ class OptionalLLMClient:
             text = (resp.choices[0].message.content or "").strip()
             return self._extract_json(text)
         except Exception:
+            # 外部接口不可达、超时或鉴权失败时立即熔断，避免批量样本循环重复阻塞
+            self._tripped = True
             return None
 
     @staticmethod
