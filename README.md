@@ -8,6 +8,7 @@
 .
 ├── core/
 │   ├── state.py          # Pydantic 强类型 TrainingSpec / RunManifest 与 runs/<run_id>/ 目录管理
+│   ├── memory_guard.py   # 硬件内存预算预检、分阶段峰值采样与 2 GB 红线哨兵
 │   └── llm_client.py     # 可选 OpenAI 兼容 API 封装（缺省自动优雅降级为离线模式）
 ├── agents/
 │   ├── planner.py        # Planner Agent（需求规划官）
@@ -15,8 +16,12 @@
 │   └── workflow.py       # 多 Agent 确定性状态机调度与预算重试闭环
 ├── engine/
 │   ├── tiny_lm.py        # 纯 PyTorch 从零实现的字符级因果 Transformer 语言模型
-│   ├── trainer.py        # 双轨训练引擎（finetune_lora + scratch_tiny_lm）
-│   └── evaluator.py      # 独立验证集盲测对比评测器（格式/关键词/困惑度/拒答边界）
+│   ├── trainer.py        # 双轨低内存训练引擎（BF16 + 激活检查点 + 分块 LM-Head CrossEntropy + 梯度累积）
+│   ├── evaluator.py      # 独立验证集盲测对比评测器（原地复用模型 + 分块困惑度）
+│   ├── inference.py      # 零主进程顶层 PyTorch 依赖的单槽按需推理与本地模型校验
+│   └── worker.py         # 独立子进程训练执行器（退出即由 OS 100% 回收内存）
+├── scripts/
+│   └── profile_memory.py # 2 GB 运行内存红线外部客观验收脚本
 ├── tests/
 │   ├── test_e2e_mvp.py   # 端到端双闭环实测与单元测试套件
 │   └── test_web_api.py   # Web 工作台 API 与静态页面自动化测试
@@ -64,14 +69,16 @@ python server.py
 python -m streamlit run app.py
 ```
 
-### 4. 运行自动化端到端测试
+### 4. 运行自动化端到端测试与 2 GB 内存红线验收
 
 ```bash
-python -m pytest tests/test_e2e_mvp.py -v -s
+python -m pytest tests/test_e2e_mvp.py tests/test_web_api.py -v -s
+python scripts/profile_memory.py
 ```
 
-## 接入更大开源模型（3B/7B + 云端 GPU）与外部 LLM
+## 低内存运行与接入更大开源模型（3B/7B + GPU）
 
-1. **切换更大基座模型**：通过 `--base-model` 参数或环境变量 `AUTOMODEL_BASE_MODEL` 指定（如 `Qwen/Qwen2.5-0.5B-Instruct`、`Qwen/Qwen2.5-3B-Instruct`、`Qwen/Qwen2.5-7B-Instruct`）。训练引擎会自动检测 CUDA 并按模型结构自动匹配 `q_proj` / `v_proj` 等 LoRA 目标层。
-2. **启用外部 LLM 规划与裁判**：复制 `.env.example` 为 `.env` 并设置 `OPENAI_API_KEY`、`OPENAI_BASE_URL`、`OPENAI_MODEL`。
-3. **国内 Hugging Face 加速**：设置环境变量 `HF_ENDPOINT=https://hf-mirror.com`。
+1. **2 GB 内存红线模式**：Web 主进程零 PyTorch 常驻（~89 MB），训练与盲测在独立子进程串行执行并采用 `bfloat16` + 激活检查点 + 动态 Padding + 梯度累积 + 大词表分块 CrossEntropy（0.5B 模型纯 CPU 实测 `peak_wset ≈ 1.67 GB`）。可通过环境变量 `AUTOMODEL_MAX_RAM_MB=2048` 强制锁定预算上限。
+2. **切换更大基座模型**：通过 `--base-model` 参数或环境变量 `AUTOMODEL_BASE_MODEL` 指定（如 `Qwen/Qwen2.5-0.5B-Instruct`、`Qwen/Qwen2.5-3B-Instruct`、`Qwen/Qwen2.5-7B-Instruct`）。超出现有内存/显存的模型会在启动前被 `core/memory_guard.py` 自动拦截并提示降级建议。
+3. **启用外部 LLM 规划与裁判**：复制 `.env.example` 为 `.env` 并设置 `OPENAI_API_KEY`、`OPENAI_BASE_URL`、`OPENAI_MODEL`。
+4. **国内 Hugging Face 加速**：设置环境变量 `HF_ENDPOINT=https://hf-mirror.com`。
