@@ -8,6 +8,7 @@ from typing import Callable, List, Optional
 from agents.data_agent import DataAgent
 from agents.planner import PlannerAgent
 from core.llm_client import OptionalLLMClient
+from core.memory_guard import check_training_memory_budget, release_memory
 from core.state import (
     InstructionSample,
     RunDirectoryManager,
@@ -16,8 +17,6 @@ from core.state import (
     TrainingSpec,
     WorkflowStage,
 )
-from engine.evaluator import BlindEvaluator
-from engine.trainer import DualModeTrainer
 
 
 class AutoModelWorkflow:
@@ -75,6 +74,24 @@ class AutoModelWorkflow:
                 f"需求规划完成：领域={spec.domain}，模式={spec.mode.value}，目标样本={spec.target_samples}",
                 details={"clarification_notes": spec.clarification_notes},
             )
+
+            # 1.5 前置硬件内存预算哨兵：在消耗时间联网收集语料与加载权重前即拦截明显超限的模型
+            if spec.mode == TrainingMode.FINETUNE_LORA:
+                import torch
+
+                target_device = "cuda" if torch.cuda.is_available() else "cpu"
+                budget_info = check_training_memory_budget(
+                    model_source=spec.base_model,
+                    mode=spec.mode.value,
+                    device=target_device,
+                )
+                self._emit(
+                    manifest,
+                    manager,
+                    WorkflowStage.PLANNING,
+                    budget_info["message"],
+                    details={"memory_budget": budget_info},
+                )
 
             # 2. Data Agent + Judge 自动重试闭环
             data_agent = DataAgent(run_manager=manager, llm_client=self.llm_client)
@@ -152,47 +169,62 @@ class AutoModelWorkflow:
                 f"数据集划分完成（严格防泄露）：train={len(train_samples)} 条，val={len(val_samples)} 条",
             )
 
-            # 4. Trainer Agent：执行双轨训练
+            # 4. Trainer Agent：执行双轨极低内存训练（按需延迟导入 PyTorch/Transformers）
             self._emit(
                 manifest,
                 manager,
                 WorkflowStage.TRAINING,
                 f"启动双模训练引擎（模式：{spec.mode.value}，基座：{spec.base_model}）",
             )
-            trainer = DualModeTrainer()
+            from engine.evaluator import BlindEvaluator
+            from engine.trainer import DualModeTrainer
+
+            trainer = DualModeTrainer(keep_model_for_eval=True)
             training_result = trainer.train(
                 spec=spec,
                 train_samples=train_samples,
                 output_model_dir=manager.model_dir,
             )
-            manifest.train_loss_curve = training_result.loss_curve
-            manifest.model_artifact_path = str(training_result.artifact_dir.resolve())
-            first_loss = training_result.loss_curve[0].loss if training_result.loss_curve else 0.0
-            last_loss = training_result.loss_curve[-1].loss if training_result.loss_curve else 0.0
-            self._emit(
-                manifest,
-                manager,
-                WorkflowStage.TRAINING,
-                f"训练完成（设备：{training_result.device}，可训练参数：{training_result.trainable_params:,}/{training_result.total_params:,}，Loss：{first_loss:.4f} -> {last_loss:.4f}）",
-                details={
-                    "base_model_source": training_result.base_model_source,
-                    "artifact_path": manifest.model_artifact_path,
-                },
-            )
+            try:
+                manifest.train_loss_curve = training_result.loss_curve
+                manifest.model_artifact_path = str(training_result.artifact_dir.resolve())
+                first_loss = training_result.loss_curve[0].loss if training_result.loss_curve else 0.0
+                last_loss = training_result.loss_curve[-1].loss if training_result.loss_curve else 0.0
+                peak_mb = training_result.memory_profile.get("max_peak_wset_mb", 0.0)
+                peak_hint = f"，峰值内存：{peak_mb:.0f} MB" if peak_mb else ""
+                self._emit(
+                    manifest,
+                    manager,
+                    WorkflowStage.TRAINING,
+                    f"训练完成（设备：{training_result.device}，精度：{training_result.dtype_name}，"
+                    f"可训练参数：{training_result.trainable_params:,}/{training_result.total_params:,}，"
+                    f"Loss：{first_loss:.4f} -> {last_loss:.4f}{peak_hint}）",
+                    details={
+                        "base_model_source": training_result.base_model_source,
+                        "artifact_path": manifest.model_artifact_path,
+                        "dtype": training_result.dtype_name,
+                        "memory_profile": training_result.memory_profile,
+                    },
+                )
 
-            # 5. Evaluator Agent：独立验证集自动化盲测对比
-            self._emit(
-                manifest,
-                manager,
-                WorkflowStage.EVALUATING,
-                f"加载独立验证集（{len(val_samples)} 条）执行训练前后盲测对比",
-            )
-            evaluator = BlindEvaluator(device=training_result.device)
-            eval_report = evaluator.evaluate(
-                spec=spec,
-                val_samples=val_samples,
-                training_result=training_result,
-            )
+                # 5. Evaluator Agent：原地复用内存模型执行独立验证集盲测对比
+                self._emit(
+                    manifest,
+                    manager,
+                    WorkflowStage.EVALUATING,
+                    f"加载独立验证集（{len(val_samples)} 条）执行训练前后盲测对比",
+                )
+                evaluator = BlindEvaluator(device=training_result.device)
+                eval_report = evaluator.evaluate(
+                    spec=spec,
+                    val_samples=val_samples,
+                    training_result=training_result,
+                )
+            finally:
+                training_result.live_model = None
+                training_result.live_tokenizer = None
+                release_memory()
+
             manifest.eval_report = eval_report
             self._emit(
                 manifest,

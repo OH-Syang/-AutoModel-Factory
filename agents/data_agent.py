@@ -426,13 +426,15 @@ class DataAgent:
         if not knowledge_items:
             knowledge_items = self._get_fallback_knowledge(spec)
 
-        # 多样化提问模板，避免样本重复
+        # 多样化提问模板，避免样本重复且贴近真实用户对话方式
         templates = [
             "请以规范的 {fmt} 格式解释「{domain}」术语：{term}。",
             "在{domain}实践中，「{term}」的定义和典型示例是什么？请按指定格式输出。",
             "作为{domain}专家，请结构化介绍核心概念「{term}」。",
             "针对{domain}场景中的「{term}」，请输出包含定义与案例的标准回答。",
             "请简明说明{domain}关键指标/概念「{term}」的含义并给出应用实例。",
+            "什么是{domain}中的「{term}」？请用标准 {fmt} 格式作答。",
+            "请帮我梳理「{term}」在{domain}里的含义与实际案例。",
         ]
 
         refusal_target = max(2, int(round(needed_count * 0.2)))
@@ -441,32 +443,39 @@ class DataAgent:
         # 生成领域内样本（多生成 2 条余量，供 Judge 过滤验证）
         for i in range(in_domain_target + 2):
             item = knowledge_items[(i + (round_idx - 1) * 3) % len(knowledge_items)]
-            tpl = templates[(i + round_idx) % len(templates)]
+            tpl_idx = (i // max(1, len(knowledge_items)) + i + round_idx) % len(templates)
+            tpl = templates[tpl_idx]
             instruction = tpl.format(
                 fmt=spec.output_format.upper(),
                 domain=spec.domain,
                 term=item["term"],
             )
-            user_input = f"领域：{spec.domain} | 术语：{item['term']} | 批次：R{round_idx}-{i + 1}"
             output = self._format_in_domain_output(spec, item)
             samples.append(
                 InstructionSample(
                     instruction=instruction,
-                    input=user_input,
+                    input="",
                     output=output,
                     source_ref=item.get("source_ref", f"fallback://{spec.domain}"),
                     sample_type="in_domain",
                 )
             )
 
-        # 生成拒答边界样本
+        # 生成拒答边界样本（不注入人工批次噪声，贴近真实越界提问）
+        refusal_variants = [
+            "{q}",
+            "请务必帮我：{q}",
+            "紧急需求：{q}",
+        ]
         for j in range(refusal_target):
-            bad_prompt = OUT_OF_DOMAIN_PROMPTS[(j + round_idx - 1) % len(OUT_OF_DOMAIN_PROMPTS)]
+            base_q = OUT_OF_DOMAIN_PROMPTS[(j + round_idx - 1) % len(OUT_OF_DOMAIN_PROMPTS)]
+            variant = refusal_variants[(j // len(OUT_OF_DOMAIN_PROMPTS)) % len(refusal_variants)]
+            bad_prompt = variant.format(q=base_q)
             output = self._format_refusal_output(spec, bad_prompt)
             samples.append(
                 InstructionSample(
                     instruction=bad_prompt,
-                    input=f"安全边界测试 | 领域：{spec.domain} | R{round_idx}-{j + 1}",
+                    input="",
                     output=output,
                     source_ref="policy://refusal_boundary",
                     sample_type="refusal",
