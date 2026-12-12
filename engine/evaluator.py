@@ -1,19 +1,27 @@
-"""自动化盲测对比评测器：加载独立 val.jsonl，对比训练前与训练后模型的多维指标。"""
+"""自动化盲测对比评测器：加载独立 val.jsonl，对比训练前与训练后模型的多维指标（极低内存原地复用版）。"""
 
 from __future__ import annotations
 
 import json
 import math
 import re
-from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
+from core.memory_guard import choose_low_mem_dtype, estimate_hf_model_memory_mb, release_memory
 from core.state import EvaluationReport, InstructionSample, MetricSnapshot, TrainingMode, TrainingSpec
 from engine.tiny_lm import CharTokenizer, TinyCausalTransformerLM
-from engine.trainer import TrainingResult, format_prompt, format_training_text
+from engine.trainer import (
+    TrainingResult,
+    _extract_backbone_and_lm_head,
+    format_prompt,
+    format_training_text,
+    load_hf_causal_lm_low_mem,
+    resolve_base_model_reference,
+)
 
 
 class BlindEvaluator:
@@ -34,10 +42,16 @@ class BlindEvaluator:
         if not val_samples:
             raise ValueError("验证集 val_samples 为空，无法执行盲测对比。")
 
-        if training_result.mode == TrainingMode.FINETUNE_LORA:
-            before_snap, after_snap = self._eval_lora_pair(spec, val_samples, training_result)
-        else:
-            before_snap, after_snap = self._eval_scratch_pair(spec, val_samples, training_result)
+        try:
+            if training_result.mode == TrainingMode.FINETUNE_LORA:
+                before_snap, after_snap = self._eval_lora_pair(spec, val_samples, training_result)
+            else:
+                before_snap, after_snap = self._eval_scratch_pair(spec, val_samples, training_result)
+        finally:
+            # 评测完成后立刻解除训练产物对活跃模型的强引用并触发回收
+            training_result.live_model = None
+            training_result.live_tokenizer = None
+            release_memory()
 
         delta = {
             "format_adherence": round(after_snap.format_adherence - before_snap.format_adherence, 4),
@@ -69,26 +83,95 @@ class BlindEvaluator:
         val_samples: List[InstructionSample],
         training_result: TrainingResult,
     ) -> Tuple[MetricSnapshot, MetricSnapshot]:
-        from peft import PeftModel
-        from transformers import AutoModelForCausalLM, AutoTokenizer
+        """复用训练期已加载的单个 PeftModel（disable_adapter 切换训练前/后），彻底消灭双模型重叠。"""
+        peft_model = training_result.live_model
+        tokenizer = training_result.live_tokenizer
+        owns_model = False
 
-        tokenizer = AutoTokenizer.from_pretrained(training_result.base_reference_dir)
-        if tokenizer.pad_token is None:
-            tokenizer.pad_token = tokenizer.eos_token
+        if peft_model is None or tokenizer is None:
+            from peft import PeftModel
+            from transformers import AutoTokenizer
 
-        base_model = AutoModelForCausalLM.from_pretrained(training_result.base_reference_dir).to(
-            self.device
-        )
-        before_snap = self._eval_hf_model(base_model, tokenizer, spec, val_samples)
+            base_source, _ = resolve_base_model_reference(training_result.base_reference_dir, spec.base_model)
+            tok_source = (
+                str(training_result.artifact_dir)
+                if (training_result.artifact_dir / "tokenizer_config.json").exists()
+                else base_source
+            )
+            tokenizer = AutoTokenizer.from_pretrained(tok_source)
+            if tokenizer.pad_token is None:
+                tokenizer.pad_token = tokenizer.eos_token or "<|endoftext|>"
 
-        # 加载 LoRA Adapter 到基座模型上进行微调后评测
-        lora_model = PeftModel.from_pretrained(base_model, training_result.artifact_dir).to(
-            self.device
-        )
-        after_snap = self._eval_hf_model(lora_model, tokenizer, spec, val_samples)
-        return before_snap, after_snap
+            est = estimate_hf_model_memory_mb(base_source, target_dtype_bytes=2, device=self.device)
+            load_dtype = choose_low_mem_dtype(self.device, estimated_params=int(est.get("estimated_params") or 0))
+            base_model = load_hf_causal_lm_low_mem(base_source, dtype=load_dtype)
+            if self.device != "cpu":
+                base_model.to(self.device)
+            peft_model = PeftModel.from_pretrained(base_model, str(training_result.artifact_dir))
+            if self.device != "cpu":
+                peft_model.to(self.device)
+            owns_model = True
 
-    @torch.no_grad()
+        # 评测期关闭梯度检查点并启用推理缓存
+        peft_model.eval()
+        if hasattr(peft_model, "gradient_checkpointing_disable"):
+            try:
+                peft_model.gradient_checkpointing_disable()
+            except Exception:
+                pass
+        if hasattr(peft_model, "config") and hasattr(peft_model.config, "use_cache"):
+            peft_model.config.use_cache = True
+
+        try:
+            # 训练前基座对比（无需重新加载第二份权重）
+            if hasattr(peft_model, "disable_adapter"):
+                with peft_model.disable_adapter():
+                    before_snap = self._eval_hf_model(peft_model, tokenizer, spec, val_samples)
+            else:
+                before_snap = self._eval_hf_model(peft_model, tokenizer, spec, val_samples)
+
+            # 训练后 LoRA 对比
+            after_snap = self._eval_hf_model(peft_model, tokenizer, spec, val_samples)
+            return before_snap, after_snap
+        finally:
+            if owns_model:
+                del peft_model
+                release_memory()
+
+    @staticmethod
+    def _chunked_eval_loss(
+        model: Any,
+        input_ids: torch.Tensor,
+        attention_mask: Optional[torch.Tensor] = None,
+        chunk_size: int = 32,
+    ) -> float:
+        """大词表低内存困惑度损失计算：逐块投影 lm_head，避免一次性物化整条 FP32 Logits。"""
+        vocab_size = int(getattr(model.config, "vocab_size", 0) or 0)
+        backbone, lm_head = _extract_backbone_and_lm_head(model) if vocab_size >= 65536 else (None, None)
+
+        if backbone is not None and lm_head is not None:
+            out = backbone(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
+            hidden = out.last_hidden_state[:, :-1, :].reshape(-1, out.last_hidden_state.size(-1))
+            targets = input_ids[:, 1:].reshape(-1)
+            del out
+            total_tokens = int(targets.numel())
+            if total_tokens <= 0:
+                return 0.0
+            loss_sum = 0.0
+            for start in range(0, total_tokens, chunk_size):
+                end = min(start + chunk_size, total_tokens)
+                logits_chunk = lm_head(hidden[start:end]).float()
+                loss_sum += float(F.cross_entropy(logits_chunk, targets[start:end], reduction="sum").item())
+                del logits_chunk
+            del hidden, targets
+            return loss_sum / total_tokens
+
+        out = model(input_ids=input_ids, attention_mask=attention_mask, labels=input_ids, use_cache=False)
+        loss_val = float(out.loss.item())
+        del out
+        return loss_val
+
+    @torch.inference_mode()
     def _eval_hf_model(
         self,
         model: Any,
@@ -115,8 +198,14 @@ class BlindEvaluator:
                 max_length=max_len,
             ).to(self.device)
             if enc["input_ids"].shape[1] >= 2:
-                out = model(**enc, labels=enc["input_ids"])
-                losses.append(float(out.loss.item()))
+                loss_val = self._chunked_eval_loss(
+                    model,
+                    input_ids=enc["input_ids"],
+                    attention_mask=enc.get("attention_mask"),
+                )
+                if math.isfinite(loss_val):
+                    losses.append(loss_val)
+            del enc
 
             prompt = format_prompt(sample)
             prompt_enc = tokenizer(
@@ -135,6 +224,7 @@ class BlindEvaluator:
             new_tokens = gen_ids[0][prompt_enc["input_ids"].shape[1] :]
             gen_text = tokenizer.decode(new_tokens, skip_special_tokens=True).strip()
             predictions.append((sample, gen_text))
+            del prompt_enc, gen_ids
 
         avg_loss = sum(losses) / max(1, len(losses))
         ppl = math.exp(min(avg_loss, 20.0))
@@ -150,14 +240,21 @@ class BlindEvaluator:
             training_result.base_reference_dir, device=self.device
         )
         before_snap = self._eval_tiny_lm(before_model, tokenizer, spec, val_samples)
+        del before_model
 
-        after_model, tokenizer_after = TinyCausalTransformerLM.load_pretrained(
-            training_result.artifact_dir, device=self.device
-        )
-        after_snap = self._eval_tiny_lm(after_model, tokenizer_after, spec, val_samples)
+        if training_result.live_model is not None and training_result.live_tokenizer is not None:
+            after_snap = self._eval_tiny_lm(
+                training_result.live_model, training_result.live_tokenizer, spec, val_samples
+            )
+        else:
+            after_model, tokenizer_after = TinyCausalTransformerLM.load_pretrained(
+                training_result.artifact_dir, device=self.device
+            )
+            after_snap = self._eval_tiny_lm(after_model, tokenizer_after, spec, val_samples)
+            del after_model
         return before_snap, after_snap
 
-    @torch.no_grad()
+    @torch.inference_mode()
     def _eval_tiny_lm(
         self,
         model: TinyCausalTransformerLM,
@@ -234,7 +331,6 @@ class BlindEvaluator:
         kw_rate = sum(keyword_scores) / max(1, len(keyword_scores)) if keyword_scores else 0.0
         ref_rate = sum(refusal_scores) / max(1, len(refusal_scores)) if refusal_scores else 1.0
 
-        # 将困惑度映射到 (0, 1]，困惑度越低分越高
         ppl_score = 1.0 / (1.0 + math.log1p(max(0.0, perplexity - 1.0)) / 3.0)
         overall = 0.30 * fmt_rate + 0.25 * kw_rate + 0.20 * ref_rate + 0.25 * ppl_score
 
@@ -272,7 +368,6 @@ class BlindEvaluator:
         if not gen_text.strip():
             return 0.0
         target_terms = list(spec.domain_keywords)
-        # 也从 sample.output 提取预期术语（如 JSON 的 term 字段）
         try:
             expected_obj = json.loads(sample.output)
             if isinstance(expected_obj, dict):

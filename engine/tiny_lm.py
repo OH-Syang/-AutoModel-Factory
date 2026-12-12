@@ -51,7 +51,7 @@ class CharTokenizer:
         return ids
 
     def decode(self, ids: List[int], skip_special: bool = True) -> str:
-        specials = {self.pad_id, self.bos_id, self.eos_id}
+        specials = {self.pad_id, self.bos_id, self.eos_id, self.unk_id}
         chars: List[str] = []
         for idx in ids:
             if skip_special and idx in specials:
